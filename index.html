@@ -306,7 +306,8 @@
   .sem-card.verde { --sem-color: var(--sem-verde); --sem-tint: rgba(19,122,56,.12); --sem-ink: #0f6a31; }
   .sem-card.naranja { --sem-color: #d98e0b; --sem-tint: rgba(217,142,11,.16); --sem-ink: #8a5a00; }
   .sem-card.rojo { --sem-color: #d93a3a; --sem-tint: rgba(217,58,58,.12); --sem-ink: #b42318; }
-  .sem-card.gris, .sem-card.info { --sem-color: #9aa1ab; --sem-tint: var(--surface-2); --sem-ink: var(--ink-soft); }
+  .sin-meta { color: var(--ink-faint, #9aa1ab); font-size: 12px; font-weight: 600; }
+  .sem-card.gris, .sem-card.info, .sem-card.cargando { --sem-color: #9aa1ab; --sem-tint: var(--surface-2); --sem-ink: var(--ink-soft); }
   .sem-top { display: flex; align-items: center; gap: 14px; }
   .sem-ico { width: 54px; height: 54px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: var(--sem-color); color: #fff; box-shadow: 0 0 0 8px var(--sem-tint); margin: 4px 6px 4px 4px; }
   .sem-ico svg { width: 26px; height: 26px; }
@@ -646,7 +647,7 @@
         </div>
         <div style="flex:1; min-width:260px;">
           <h3 style="font-family:var(--display); font-size:12.5px; color:var(--ink-soft); font-weight:600; margin:0 0 8px; text-decoration:underline; text-underline-offset:3px;">Leads recibido por embudo</h3>
-          <p class="help" style="margin-bottom:8px;">Para revisar si cada embudo va cumpliendo su meta de leads entrantes del mes.</p>
+          <p class="help" style="margin-bottom:8px;">Para revisar si cada embudo va cumpliendo su meta de leads entrantes del mes. <b style="color:var(--ink-soft)">Todavía no hay meta mensual de leads definida; cuando se defina, aquí aparece el avance.</b></p>
           <div id="leadsPorEmbudoTable"></div>
         </div>
       </div>
@@ -1469,7 +1470,7 @@ function tablaLeadsPorEmbudo(rows) {
     return `
     <tr>
       <td>${nomEmbudo(r.etiqueta)}</td>
-      <td class="num">${meta || '–'}</td>
+      <td class="num">${meta || '<span class="sin-meta">Sin meta</span>'}</td>
       <td class="num"><span class="numval">${r.valor}</span></td>
       <td class="num">${metaProgressHtml(r.valor, meta)}</td>
     </tr>`;
@@ -1479,7 +1480,7 @@ function tablaLeadsPorEmbudo(rows) {
     <table>
       <thead><tr><th>Embudo</th><th class="num">Meta mensual</th><th class="num">Leads</th><th class="num">% Meta cumplida</th></tr></thead>
       <tbody>${filas}
-        <tr class="totales"><td>Total</td><td class="num">–</td><td class="num"><span class="numval">${total}</span></td><td class="num">–</td></tr>
+        <tr class="totales"><td>Total</td><td class="num">${Object.values(METAS_MENSUALES).some(Boolean) ? '–' : '<span class="sin-meta">Sin meta</span>'}</td><td class="num"><span class="numval">${total}</span></td><td class="num">–</td></tr>
       </tbody>
     </table>
     </div>`;
@@ -3263,7 +3264,10 @@ function semCard({ nombre, nivel, valor, detalle, regla, tab, panel }) {
     '<button type="button" class="sem-link" data-ir-tab="' + tab + '" data-ir-panel="' + panel + '">' + SEM_ACCION[nivel] + ' →</button></div>';
 }
 function semCargando(nombre, regla, tab, panel, errorMsg) {
-  return semCard({ nombre, nivel: 'gris', valor: '—', detalle: errorMsg || 'Cargando…', regla, tab, panel });
+  // CLIENTE (21-dic): mientras carga no se muestra la raya (se leia como «0 leads»): estado «Cargando» con su ruedita
+  SEM_TEXTO.cargando = 'Cargando'; SEM_ESTADO.cargando = 'Un momento…'; SEM_ICONO.cargando = SEM_ICONO.gris; SEM_BARRAS.cargando = SEM_BARRAS.gris; SEM_ACCION.cargando = SEM_ACCION.gris;
+  if (!errorMsg) return semCard({ nombre, nivel: 'cargando', valor: '<span class="spinner" aria-hidden="true"></span><small>Cargando…</small>', detalle: 'Cargando los datos del periodo…', regla, tab, panel });
+  return semCard({ nombre, nivel: 'gris', valor: '—', detalle: errorMsg, regla, tab, panel });
 }
 
 function pintarSemaforo() {
@@ -3282,7 +3286,17 @@ function pintarSemaforo() {
     Object.entries(porEmbudo).forEach(([k, v]) => { if (METAS_MENSUALES[k]) { leads += v; metaMes += METAS_MENSUALES[k]; } });
     if (META_SEDE_MENSUAL) { leads = Object.values(porEmbudo).reduce((s, v) => s + (v || 0), 0); metaMes = META_SEDE_MENSUAL; }   // CLIENTE: meta por sede (formularios)
     const meta = metaMes * m;
-    if (!meta) tarjetas.push(semCargando('Leads recibidos', reglaLeads, 'leads', 'tab-leads', 'Sin meta mensual de leads definida.'));
+    if (!meta) {
+      // CLIENTE (21-dic): sin meta mensual se muestra el NUMERO de leads de campana del periodo, en gris «Sin meta · Informativo»
+      const nCamp = Object.values(porEmbudo).reduce((s, v) => s + (v || 0), 0);
+      const nTot = (RES.perf && !RES.perf.error) ? Object.values(RES.perf.por_embudo || {}).reduce((s, e) => s + (e.total || 0), 0) : null;
+      tarjetas.push(semCard({
+        nombre: 'Leads recibidos', nivel: 'info',
+        valor: nMx(nCamp) + '<small>leads de campaña</small>',
+        detalle: 'Leads de campaña (META y Google) del periodo' + (nTot != null ? ' · ' + nMx(nTot) + ' leads en total' : '') + '. Sin meta mensual definida todavía.',
+        regla: 'Sin meta definida todavía: es informativo. Cuando se defina la meta mensual de leads, aquí aparece el avance.', tab: 'leads', panel: 'tab-leads',
+      }));
+    }
     else {
       const ratio = leads / meta;
       const pctMeta = Math.round(ratio * 1000) / 10;
@@ -3346,7 +3360,7 @@ function pintarSemaforo() {
     const total = Object.values(RES.calls.por_creador || {}).reduce((s, a) => s + (a.total || 0), 0);
     // CLIENTE: sin meta de llamadas todavia -> tarjeta gris con el conteo (llamadas anotadas en notas por los asesores)
     tarjetas.push(semCard({
-      nombre: 'Volumen de llamadas', nivel: 'gris',
+      nombre: 'Volumen de llamadas', nivel: 'info',
       valor: nMx(total) + '<small>llamadas</small>',
       detalle: 'Llamadas que el equipo anotó en notas de Kommo en el periodo. Sin meta definida todavía.',
       regla: 'Meta de llamadas por definir con el equipo', tab: 'ejecucion', panel: 'callsPanel',
