@@ -807,7 +807,7 @@
         <div class="panel-icon" id="iconGanados"></div>
         <h2>Citas logradas del periodo</h2>
       </div>
-      <p class="help"><b style="color:var(--ink-soft)">Objetivo: Sin meta definida</b><br>Leads que hoy están en Logrado con éxito (asistieron a su cita) y cuya fecha de cierre cae en el rango de fechas de arriba. Siempre va por fecha de cierre, aunque arriba esté elegida «Fecha de creación». Si un lead se regresó a otra etapa ya no cuenta.</p>
+      <p class="help"><b style="color:var(--ink-soft)">Objetivo: 40 citas logradas al mes (ideal: 50)</b><br>Meta mensual: 40 citas logradas (ideal: 50). Si el periodo no es un mes completo, la meta se ajusta a sus días (como la meta de leads): verde con 90 % o más de la meta del periodo, naranja de 70 % a menos de 90 %, rojo con menos de 70 %.<br>Leads que hoy están en Logrado con éxito (asistieron a su cita) y cuya fecha de cierre cae en el rango de fechas de arriba. Siempre va por fecha de cierre, aunque arriba esté elegida «Fecha de creación». Si un lead se regresó a otra etapa ya no cuenta.</p>
       <div id="ganadosStats"></div>
       <div id="ganadosTable"></div>
       <h3 style="font-family:var(--display); font-size:13px; color:var(--ink-soft); font-weight:600; margin:22px 0 4px; letter-spacing:-.005em;">Desglose de citas logradas</h3>
@@ -1724,6 +1724,7 @@ function renderGanados(payload) {
 
   els.ganadosStats.innerHTML = '<div class="stats-row">' +
     statCard('checkCircle', 'var(--c-positive)', 'Citas logradas', totalProyectos) +
+    (() => { const d = metaCitasDatos(totalProyectos, els.dateFrom.value, els.dateTo.value); return statCard('target', SEM_COLOR_CITAS[d.nivel], 'Avance de la meta', totalProyectos + ' de 40', d.pct.toLocaleString('es-MX', { maximumFractionDigits: 1 }) + '% de la meta del periodo' + (d.ajustada ? ' (' + nMx(d.meta) + ' citas: 40 al mes ajustados a los días)' : '') + ' · ideal: 50 al mes'); })() +
 
 
     '</div>';
@@ -3214,6 +3215,7 @@ function mesesEquivalentes(desde, hasta) {
 
 const SEM_UMBRALES = {
   leads:        { verde: 0.90, naranja: 0.70 },   // % de la meta del periodo
+  citas:        { verde: 0.90, naranja: 0.70 },   // CLIENTE: citas logradas, % de la meta del periodo (misma regla que leads)
   tiempo:       { verde: 60,   naranja: 240 },   // CLIENTE: verde hasta 1 h, naranja hasta 4 h     // minutos (promedio en horario laboral); menos es mejor
   llamadas:     { verde: 1000, naranja: 900 },    // llamadas por mes
   seguimientos: { verde: 5,    naranja: 4 },      // seguimientos promedio por lead
@@ -3344,6 +3346,21 @@ function pintarSemaforo() {
     }
   }
 
+  // CLIENTE: Citas logradas contra la meta mensual (40), ajustada a los dias del periodo, con los umbrales de la base
+  const reglaCitas = 'Meta: 40 citas logradas al mes (ideal: 50), ajustada a los días del periodo · Verde: 90% o más · Naranja: 70% a menos de 90% · Rojo: menos de 70%';
+  const gC = RES.ganados;
+  if (!gC) tarjetas.push(semCargando('Citas logradas', reglaCitas, 'ventas', 'tab-ventas'));
+  else if (gC.error) tarjetas.push(semCargando('Citas logradas', reglaCitas, 'ventas', 'tab-ventas', 'No se pudo cargar el tablero.'));
+  else {
+    const nC = Object.values(gC.por_embudo || {}).reduce((x, e) => x + (e.ganado || 0), 0);
+    const dC = metaCitasDatos(nC, RES.desde, RES.hasta);
+    tarjetas.push(semCard({
+      nombre: 'Citas logradas', nivel: dC.nivel,
+      valor: nMx(nC) + '<small>de 40</small>',
+      detalle: dC.pct.toLocaleString('es-MX', { maximumFractionDigits: 1 }) + '% de la meta del periodo (' + nMx(dC.meta) + ' citas' + (dC.ajustada ? ': 40 al mes ajustados a los días del periodo' : '') + '). Pacientes que asistieron a su cita. Ideal: 50 al mes.',
+      regla: reglaCitas, tab: 'ventas', panel: 'tab-ventas',
+    }));
+  }
   // CLIENTE: Tasa de asistencia (informativo, sin meta)
   const reglaC = "Sin meta definida todavía: es informativo. Tasa de asistencia = citas logradas ÷ pacientes que agendaron cita.";
   if (!RES.perf) tarjetas.push(semCargando("Tasa de asistencia", reglaC, 'resumen', 'resumenConversionPanel'));
@@ -3618,6 +3635,17 @@ function tasaCierreDatos(embudos) {
 function tasaCierreTxt(embudos) { const d = tasaCierreDatos(embudos); return d.pct == null ? '–' : fmtPct1(Math.round(d.pct * 10) / 10) + '%'; }
 function tasaCierreSub(embudos) { const d = tasaCierreDatos(embudos); return d.gan + ' de ' + d.base + ' ' + TASA_CIERRE_BASE + (TASA_CIERRE_META ? ' · meta ' + TASA_CIERRE_META + '%' : ' · sin meta'); }
 SEM_TEXTO.info = 'Sin meta'; SEM_ESTADO.info = 'Informativo'; SEM_ICONO.info = SEM_ICONO.gris; SEM_BARRAS.info = SEM_BARRAS.gris; SEM_ACCION.info = SEM_ACCION.gris;
+/* ---- CLIENTE: meta de citas logradas (40 al mes, ideal 50). Igual que la meta de leads de la base: la meta mensual se
+   ajusta a los dias del periodo (mesesEquivalentes) y el color sale de SEM_UMBRALES (verde 90 % o mas, naranja 70-89 %, rojo <70 %). ---- */
+const META_CITAS_MES = 40, META_CITAS_IDEAL = 50;
+const SEM_COLOR_CITAS = { verde: 'var(--sem-verde)', naranja: '#d98e0b', rojo: '#d93a3a' };
+function metaCitasDatos(n, desde, hasta) {
+  const m = (desde && hasta) ? mesesEquivalentes(desde, hasta) : 1;
+  const meta = META_CITAS_MES * m;
+  const ratio = meta ? n / meta : 0;
+  const nivel = nivelMayor(Math.round(ratio * 1000) / 1000, SEM_UMBRALES.citas.verde, SEM_UMBRALES.citas.naranja);
+  return { m, meta, ratio, nivel, pct: Math.round(ratio * 1000) / 10, ajustada: Math.abs(m - 1) > 0.01 };
+}
 /* ---- Pestañas del reporte (Resumen / Leads / Ejecución comercial / Oportunidades / Ventas / Comparativos) ---- */
 (function iniciarPestanas() {
   const barra = document.getElementById('tabsBar');
