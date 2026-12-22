@@ -306,7 +306,6 @@
   .sem-card.verde { --sem-color: var(--sem-verde); --sem-tint: rgba(19,122,56,.12); --sem-ink: #0f6a31; }
   .sem-card.naranja { --sem-color: #d98e0b; --sem-tint: rgba(217,142,11,.16); --sem-ink: #8a5a00; }
   .sem-card.rojo { --sem-color: #d93a3a; --sem-tint: rgba(217,58,58,.12); --sem-ink: #b42318; }
-  .sin-meta { color: var(--ink-faint, #9aa1ab); font-size: 12px; font-weight: 600; }
   .sem-card.gris, .sem-card.info, .sem-card.cargando { --sem-color: #9aa1ab; --sem-tint: var(--surface-2); --sem-ink: var(--ink-soft); }
   .sem-top { display: flex; align-items: center; gap: 14px; }
   .sem-ico { width: 54px; height: 54px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: var(--sem-color); color: #fff; box-shadow: 0 0 0 8px var(--sem-tint); margin: 4px 6px 4px 4px; }
@@ -637,7 +636,7 @@
         <div class="panel-icon" id="iconLeadsPeriodo"></div>
         <div class="panel-title"><h2>Leads recibidos de campañas por periodo</h2><p class="panel-sub">Mide que esté entrando el volumen de leads correctos.</p></div>
       </div>
-      <p class="help">Cuántos leads de campañas se recibieron en el periodo, en este embudo. Solo cuenta los leads con etiqueta «META» o «Google», estén hoy en la etapa que estén. La etiqueta META la pone el equipo a mano y a veces horas después: los leads más recientes pueden salir todavía sin campaña. Las dos sumas tienen que coincidir: es la misma población de leads, nada más que el desglose es distinto. Solo cuenta leads con etiqueta META o Google, así que el total puede ser menor que en «Tiempos de respuesta», que cuenta todos los leads que entran. Todo el equipo usa una sola cuenta de Kommo: no hay desglose por persona.</p>
+      <p class="help"><b style="color:var(--ink-soft)">Objetivo: 400 leads de campaña al mes</b><br>Cuántos leads de campañas se recibieron en el periodo, en este embudo. Solo cuenta los leads con etiqueta «META» o «Google», estén hoy en la etapa que estén. La etiqueta META la pone el equipo a mano y a veces horas después: los leads más recientes pueden salir todavía sin campaña. Las dos sumas tienen que coincidir: es la misma población de leads, nada más que el desglose es distinto. Solo cuenta leads con etiqueta META o Google, así que el total puede ser menor que en «Tiempos de respuesta», que cuenta todos los leads que entran. Todo el equipo usa una sola cuenta de Kommo: no hay desglose por persona.</p>
       <div id="leadsPeriodoStats"></div>
       <div style="display:flex; gap:20px; flex-wrap:wrap; margin-top:14px;">
         <div style="flex:1; min-width:260px;">
@@ -647,7 +646,7 @@
         </div>
         <div style="flex:1; min-width:260px;">
           <h3 style="font-family:var(--display); font-size:12.5px; color:var(--ink-soft); font-weight:600; margin:0 0 8px; text-decoration:underline; text-underline-offset:3px;">Leads recibido por embudo</h3>
-          <p class="help" style="margin-bottom:8px;">Para revisar si cada embudo va cumpliendo su meta de leads entrantes del mes. <b style="color:var(--ink-soft)">Todavía no hay meta mensual de leads definida; cuando se defina, aquí aparece el avance.</b></p>
+          <p class="help" style="margin-bottom:8px;">Para revisar si cada embudo va cumpliendo su meta de leads entrantes del mes.</p>
           <div id="leadsPorEmbudoTable"></div>
         </div>
       </div>
@@ -1441,10 +1440,10 @@ function renderLeadsVivos(payload) {
 
 // Metas mensuales fijas por embudo (pendiente moverlas a un config editable);
 // el % y la barra se recalculan solos cada vez que cambian los leads.
-const META_SEDE_MENSUAL = 0;   // CLIENTE: meta de leads de campana al mes para toda la cuenta (0 = sin meta)
+const META_SEDE_MENSUAL = 400;   // CLIENTE: meta de leads de campana al mes para toda la cuenta (0 = sin meta)
 const METAS_MENSUALES = {
   // CLIENTE: metas por embudo (clave del mapeo -> leads al mes); la de toda la cuenta va en META_SEDE_MENSUAL
-  womanly: 0,
+  womanly: 400,
 };
 
 function metaProgressHtml(valor, meta) {
@@ -1470,7 +1469,7 @@ function tablaLeadsPorEmbudo(rows) {
     return `
     <tr>
       <td>${nomEmbudo(r.etiqueta)}</td>
-      <td class="num">${meta || '<span class="sin-meta">Sin meta</span>'}</td>
+      <td class="num">${meta || '–'}</td>
       <td class="num"><span class="numval">${r.valor}</span></td>
       <td class="num">${metaProgressHtml(r.valor, meta)}</td>
     </tr>`;
@@ -1480,7 +1479,7 @@ function tablaLeadsPorEmbudo(rows) {
     <table>
       <thead><tr><th>Embudo</th><th class="num">Meta mensual</th><th class="num">Leads</th><th class="num">% Meta cumplida</th></tr></thead>
       <tbody>${filas}
-        <tr class="totales"><td>Total</td><td class="num">${Object.values(METAS_MENSUALES).some(Boolean) ? '–' : '<span class="sin-meta">Sin meta</span>'}</td><td class="num"><span class="numval">${total}</span></td><td class="num">–</td></tr>
+        <tr class="totales"><td>Total</td><td class="num">${rows.reduce((s, r) => s + (METAS_MENSUALES[r.etiqueta] || 0), 0) || '–'}</td><td class="num"><span class="numval">${total}</span></td><td class="num">${metaProgressHtml(total, rows.reduce((s, r) => s + (METAS_MENSUALES[r.etiqueta] || 0), 0) || null)}</td></tr>
       </tbody>
     </table>
     </div>`;
@@ -3288,17 +3287,7 @@ function pintarSemaforo() {
     Object.entries(porEmbudo).forEach(([k, v]) => { if (METAS_MENSUALES[k]) { leads += v; metaMes += METAS_MENSUALES[k]; } });
     if (META_SEDE_MENSUAL) { leads = Object.values(porEmbudo).reduce((s, v) => s + (v || 0), 0); metaMes = META_SEDE_MENSUAL; }   // CLIENTE: meta por sede (formularios)
     const meta = metaMes * m;
-    if (!meta) {
-      // CLIENTE (21-dic): sin meta mensual se muestra el NUMERO de leads de campana del periodo, en gris «Sin meta · Informativo»
-      const nCamp = Object.values(porEmbudo).reduce((s, v) => s + (v || 0), 0);
-      const nTot = (RES.perf && !RES.perf.error) ? Object.values(RES.perf.por_embudo || {}).reduce((s, e) => s + (e.total || 0), 0) : null;
-      tarjetas.push(semCard({
-        nombre: 'Leads recibidos', nivel: 'info',
-        valor: nMx(nCamp) + '<small>leads de campaña</small>',
-        detalle: 'Leads de campaña (META y Google) del periodo' + (nTot != null ? ' · ' + nMx(nTot) + ' leads en total' : '') + '. Sin meta mensual definida todavía.',
-        regla: 'Sin meta definida todavía: es informativo. Cuando se defina la meta mensual de leads, aquí aparece el avance.', tab: 'leads', panel: 'tab-leads',
-      }));
-    }
+    if (!meta) tarjetas.push(semCargando('Leads recibidos', reglaLeads, 'leads', 'tab-leads', 'Sin meta mensual de leads definida.'));
     else {
       const ratio = leads / meta;
       const pctMeta = Math.round(ratio * 1000) / 10;
